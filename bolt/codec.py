@@ -34,6 +34,8 @@ JS slices that mirror this implementation):
 from __future__ import annotations
 
 import struct
+import sys
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -75,6 +77,28 @@ _TAG_NAMES = {
 class BoltError(ValueError):
     """Raised for every malformed Bolt document (and unencodable input
     such as nesting beyond the depth limit or a reference cycle)."""
+
+
+@contextmanager
+def _recursion_headroom():
+    """Guarantee enough Python stack for MAX_DEPTH nested containers.
+
+    Each nesting level costs a few interpreter frames; on Python 3.10 the
+    default recursion limit (1000) is exhausted before the format's own
+    512-container limit is reached.  Temporarily raise the limit (and
+    restore it afterwards) so the format limit, not the interpreter's,
+    is what rejects over-deep input.
+    """
+    needed = MAX_DEPTH * 8 + 1000
+    current = sys.getrecursionlimit()
+    if current >= needed:
+        yield
+        return
+    sys.setrecursionlimit(needed)
+    try:
+        yield
+    finally:
+        sys.setrecursionlimit(current)
 
 
 @dataclass(frozen=True)
@@ -503,11 +527,12 @@ def loads(data):
     if not isinstance(data, (bytes, bytearray, memoryview)):
         raise TypeError("loads() requires bytes, bytearray or memoryview")
     data = bytes(data)
-    header = _parse_header(data)
-    value, end = _decode_value(data, header.root_pos, header, 0)
-    if end != len(data):
-        raise BoltError("trailing bytes after root value")
-    return value
+    with _recursion_headroom():
+        header = _parse_header(data)
+        value, end = _decode_value(data, header.root_pos, header, 0)
+        if end != len(data):
+            raise BoltError("trailing bytes after root value")
+        return value
 
 
 # ---------------------------------------------------------------------------
@@ -662,13 +687,8 @@ class _Encoder:
         raise TypeError(f"unsupported type for Bolt encoding: {type(obj).__name__}")
 
 
-def dumps(obj, *, schemas=None):
-    """Encode ``obj`` as a Bolt document.
-
-    ``schemas`` is an optional iterable of :class:`Schema`; any dict whose
-    key set is a non-empty subset of a schema's fields is encoded as a
-    schema record using the first matching schema.
-    """
+def _dumps_impl(obj, schemas):
+    """Implementation of dumps(); see dumps() for documentation."""
     if schemas is None:
         schemas = ()
     else:
@@ -711,3 +731,14 @@ def dumps(obj, *, schemas=None):
                 header += encoder._string_value(field)
     header[5] = flags
     return bytes(header) + root
+
+
+def dumps(obj, *, schemas=None):
+    """Encode ``obj`` as a Bolt document.
+
+    ``schemas`` is an optional iterable of :class:`Schema`; any dict whose
+    key set is a non-empty subset of a schema's fields is encoded as a
+    schema record using the first matching schema.
+    """
+    with _recursion_headroom():
+        return _dumps_impl(obj, schemas)

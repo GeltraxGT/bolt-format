@@ -34,6 +34,7 @@ from .codec import (
     _decode_map_key,
     _decode_value,
     _parse_header,
+    _recursion_headroom,
     _schema_record_header,
     _skip_value,
 )
@@ -156,6 +157,10 @@ class BoltView:
         returned as ``memoryview`` slices of the original document instead
         of copied ``bytes``.
         """
+        with _recursion_headroom():
+            return self._get(path, zero_copy)
+
+    def _get(self, path, zero_copy):
         pos, depth, boundary = self._walk(path)
         value, end = _decode_value(self._data, pos, self._header, depth, zero_copy)
         if boundary is not None and end != boundary:
@@ -167,6 +172,10 @@ class BoltView:
     def raw(self, path=()):
         """Zero-copy ``memoryview`` of the encoded bytes of the value at
         ``path``.  The slice shares memory with the input document."""
+        with _recursion_headroom():
+            return self._raw(path)
+
+    def _raw(self, path):
         pos, depth, boundary = self._walk(path)
         end = _skip_value(self._data, pos, self._header, depth)
         if boundary is not None and end != boundary:
