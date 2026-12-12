@@ -36,6 +36,8 @@ claims against native MessagePack libraries.
 from __future__ import annotations
 
 import struct
+import sys
+from contextlib import contextmanager
 
 __all__ = ["dumps", "loads", "MsgpackError", "MAX_DEPTH"]
 
@@ -48,6 +50,22 @@ class MsgpackError(ValueError):
     """Raised for malformed MessagePack input or unsupported values."""
 
 
+@contextmanager
+def _recursion_headroom():
+    """Enough Python stack for MAX_DEPTH nesting on Python 3.10, whose
+    default recursion limit is exhausted before the depth cap fires."""
+    needed = MAX_DEPTH * 4 + 1000
+    current = sys.getrecursionlimit()
+    if current >= needed:
+        yield
+        return
+    sys.setrecursionlimit(needed)
+    try:
+        yield
+    finally:
+        sys.setrecursionlimit(current)
+
+
 # --------------------------------------------------------------------------
 # Encoding
 # --------------------------------------------------------------------------
@@ -55,7 +73,8 @@ class MsgpackError(ValueError):
 def dumps(obj) -> bytes:
     """Encode *obj* as MessagePack bytes (subset described above)."""
     out = bytearray()
-    _encode(obj, out, 0)
+    with _recursion_headroom():
+        _encode(obj, out, 0)
     return bytes(out)
 
 
@@ -221,7 +240,8 @@ def loads(data) -> object:
     if not isinstance(data, bytes):
         raise TypeError(f"loads() requires a bytes-like object, got {type(data).__name__}")
     reader = _Reader(data)
-    value = _decode(reader, 0)
+    with _recursion_headroom():
+        value = _decode(reader, 0)
     if reader.pos != len(data):
         raise MsgpackError("trailing bytes after MessagePack value")
     return value
