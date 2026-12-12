@@ -1,0 +1,190 @@
+[
+  {
+    "name": "null",
+    "value": null,
+    "hex": "424f4c54010000"
+  },
+  {
+    "name": "false",
+    "value": false,
+    "hex": "424f4c54010001"
+  },
+  {
+    "name": "true",
+    "value": true,
+    "hex": "424f4c54010002"
+  },
+  {
+    "name": "int",
+    "value": 42,
+    "hex": "424f4c5401000354"
+  },
+  {
+    "name": "int_negative",
+    "value": -123456789,
+    "hex": "424f4c54010003a9b4de75"
+  },
+  {
+    "name": "int_big",
+    "value": 9007199254740991,
+    "note": "2^53-1, largest JSON/JS-safe integer",
+    "hex": "424f4c54010003feffffffffffff1f"
+  },
+  {
+    "name": "float",
+    "value": 3.141592653589793,
+    "hex": "424f4c54010004182d4454fb210940"
+  },
+  {
+    "name": "float_negative_zero",
+    "value": -0.0,
+    "hex": "424f4c540100040000000000000080"
+  },
+  {
+    "name": "string",
+    "value": "hello",
+    "hex": "424f4c540100050568656c6c6f"
+  },
+  {
+    "name": "string_unicode",
+    "value": "héllo 🌍",
+    "hex": "424f4c540100050b68c3a96c6c6f20f09f8c8d"
+  },
+  {
+    "name": "string_empty",
+    "value": "",
+    "hex": "424f4c5401000500"
+  },
+  {
+    "name": "interned_string",
+    "value": [
+      "hello",
+      "world",
+      "hello"
+    ],
+    "note": "repeated string value 'hello' is interned (tag 0x06); 'world' occurs once and stays inline",
+    "hex": "424f4c540101010568656c6c6f080300000000020000000900000006000505776f726c640600"
+  },
+  {
+    "name": "bytes",
+    "value": {
+      "$bytes_hex": "00ff1080"
+    },
+    "note": "JSON cannot hold bytes; value is {\"$bytes_hex\": hex} and decodes to those raw bytes",
+    "hex": "424f4c540100070400ff1080"
+  },
+  {
+    "name": "bytes_empty",
+    "value": {
+      "$bytes_hex": ""
+    },
+    "note": "see bytes vector for $bytes_hex convention",
+    "hex": "424f4c5401000700"
+  },
+  {
+    "name": "array",
+    "value": [
+      1,
+      "two",
+      3.5,
+      true,
+      null
+    ],
+    "hex": "424f4c540100080500000000020000000700000010000000110000000302050374776f040000000000000c400200"
+  },
+  {
+    "name": "array_empty",
+    "value": [],
+    "hex": "424f4c5401000800"
+  },
+  {
+    "name": "map",
+    "value": {
+      "name": "bolt",
+      "version": 1
+    },
+    "hex": "424f4c54010102046e616d650776657273696f6e0902000000000800000006000504626f6c7406010302"
+  },
+  {
+    "name": "map_empty",
+    "value": {},
+    "hex": "424f4c5401000900"
+  },
+  {
+    "name": "interned_map_keys",
+    "value": [
+      {
+        "id": 1,
+        "status": "active"
+      },
+      {
+        "id": 2,
+        "status": "active"
+      }
+    ],
+    "note": "map keys interned; repeated value 'active' also interned",
+    "hex": "424f4c54010103026964067374617475730661637469766508020000000012000000090200000000040000000600030206010602090200000000040000000600030406010602"
+  },
+  {
+    "name": "nested",
+    "value": {
+      "users": [
+        {
+          "id": 1,
+          "roles": [
+            "admin",
+            "dev"
+          ]
+        },
+        {
+          "id": 2,
+          "roles": []
+        }
+      ],
+      "meta": {
+        "count": 2,
+        "ok": true
+      }
+    },
+    "hex": "424f4c5401010605757365727302696405726f6c6573046d65746105636f756e74026f6b090200000000440000000600080200000000260000000902000000000400000006010302060208020000000007000000050561646d696e050364657609020000000004000000060103040602080006030902000000000400000006040304060502"
+  },
+  {
+    "name": "schema_record",
+    "value": {
+      "id": 1,
+      "name": "Ada",
+      "active": true
+    },
+    "schemas": [
+      [
+        "id",
+        "name",
+        "active"
+      ]
+    ],
+    "note": "encode with schemas=[[\"id\",\"name\",\"active\"]]; schema name is not stored on the wire",
+    "hex": "424f4c54010201030502696405046e616d6505066163746976650a00070302050341646102"
+  },
+  {
+    "name": "schema_record_partial",
+    "value": [
+      {
+        "id": 1,
+        "name": "Ada"
+      },
+      {
+        "id": 2,
+        "active": false
+      }
+    ],
+    "schemas": [
+      [
+        "id",
+        "name",
+        "active"
+      ]
+    ],
+    "note": "presence bitmap: absent fields are omitted; encode with schemas=[[\"id\",\"name\",\"active\"]]",
+    "hex": "424f4c54010201030502696405046e616d6505066163746976650802000000000a0000000a0003030205034164610a0005030401"
+  }
+]
