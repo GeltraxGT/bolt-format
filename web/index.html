@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bolt Format — byte-level visualiser</title>
+<meta name="description" content="Encode JSON to Bolt Format v1 bytes and inspect every region: header, string dictionary, tags, lengths, payloads and offset tables.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <p class="eyebrow">Crazy Concepts · Future Stack</p>
+  <h1>Bolt Format</h1>
+  <p class="lede">
+    A zero-copy binary serialisation format: inline type tags, varint/zigzag
+    integers, a string-interning dictionary, and offset tables so a reader
+    can jump straight to one value without parsing the whole document.
+    Paste JSON below and watch it become bytes. Parity vectors for this
+    encoder live in <code>tests/vectors.json</code>.
+  </p>
+</header>
+
+<div id="loading" class="loading" role="status">
+  <span class="loading-bar" aria-hidden="true"></span>
+  Loading the Bolt visualiser…
+</div>
+<noscript>
+  <p class="error-box">This visualiser needs JavaScript: the encoder runs entirely in your browser.</p>
+</noscript>
+
+<main id="app" hidden>
+  <section class="panel" aria-labelledby="encode-heading">
+    <h2 id="encode-heading">1 · Encode JSON to Bolt bytes</h2>
+    <div class="encode-grid">
+      <div>
+        <label for="json-input">JSON input</label>
+        <textarea id="json-input" rows="14" spellcheck="false"
+          aria-describedby="json-help json-error">{
+  "users": [
+    { "name": "Ada", "role": "admin", "score": 98.5, "active": true },
+    { "name": "Grace", "role": "admin", "score": 91, "active": true },
+    { "name": "Linus", "role": "guest", "score": 77.25, "active": false },
+    { "name": "Margaret", "role": "admin", "score": 95, "active": true },
+    { "name": "Alan", "role": "guest", "score": 88.5, "active": false },
+    { "name": "Edsger", "role": "guest", "score": 84, "active": true }
+  ],
+  "count": 6,
+  "note": "admin",
+  "nothing": null
+}</textarea>
+        <p id="json-help" class="help">
+          Updates live as you type. Repeated keys and repeated string values
+          are interned in the dictionary; integers use zigzag varints.
+        </p>
+        <button id="encode-button" type="button">Encode</button>
+        <p id="json-error" class="error-box" role="alert" hidden></p>
+      </div>
+
+      <div>
+        <h3>Size comparison</h3>
+        <dl class="stats" aria-live="polite">
+          <div><dt>Bolt</dt><dd id="stat-bolt">–</dd></div>
+          <div><dt>Compact JSON</dt><dd id="stat-json">–</dd></div>
+          <div><dt>Difference</dt><dd id="stat-diff">–</dd></div>
+          <div><dt>Dictionary entries</dt><dd id="stat-dict">–</dd></div>
+        </dl>
+
+        <h3>Decoded round-trip</h3>
+        <p id="roundtrip-status" class="help" aria-live="polite">–</p>
+        <pre id="decoded-output" class="decoded" tabindex="0"
+          aria-label="Value decoded back from the Bolt bytes"></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="bytes-heading">
+    <h2 id="bytes-heading">2 · The bytes, region by region</h2>
+    <ul class="legend" aria-label="Region colour legend">
+      <li><span class="swatch kind-header" aria-hidden="true"></span>header <span class="legend-count" id="count-header"></span></li>
+      <li><span class="swatch kind-dictionary" aria-hidden="true"></span>dictionary <span class="legend-count" id="count-dictionary"></span></li>
+      <li><span class="swatch kind-tag" aria-hidden="true"></span>tag <span class="legend-count" id="count-tag"></span></li>
+      <li><span class="swatch kind-length" aria-hidden="true"></span>length / count <span class="legend-count" id="count-length"></span></li>
+      <li><span class="swatch kind-payload" aria-hidden="true"></span>payload <span class="legend-count" id="count-payload"></span></li>
+      <li><span class="swatch kind-offset-table" aria-hidden="true"></span>offset table <span class="legend-count" id="count-offset-table"></span></li>
+    </ul>
+    <p class="help">
+      Hover, click, or tab to a byte and use the arrow keys to inspect it.
+      Offsets in each table are u32 little-endian, relative to the byte
+      immediately after that table.
+    </p>
+    <div id="hex-grid" class="hex-grid" role="group"
+      aria-label="Bolt bytes in hexadecimal, colour-coded by region"></div>
+    <p id="hex-note" class="help" hidden></p>
+    <div id="byte-detail" class="byte-detail" aria-label="Selected byte detail">
+      Select a byte to see what it means.
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="access-heading">
+    <h2 id="access-heading">3 · Random access without a full parse</h2>
+    <p>
+      Generate a 1,000-record dataset, then read one field by path. The
+      reader walks the offset tables — one offset entry per array level,
+      map keys only until the match — and decodes just the addressed value.
+      Sibling records are never decoded.
+    </p>
+    <div class="access-controls">
+      <button id="generate-button" type="button">Generate 1,000-record dataset</button>
+      <div class="path-field">
+        <label for="path-input">Path</label>
+        <input id="path-input" type="text" value="users.999.name"
+          autocomplete="off" spellcheck="false"
+          aria-describedby="path-help">
+      </div>
+      <button id="access-button" type="button">Read by path</button>
+    </div>
+    <p id="path-help" class="help">
+      Dotted path: map keys and array indices, for example
+      <code>users.999.name</code> or <code>users.0.role</code>.
+    </p>
+    <p id="dataset-status" class="help" aria-live="polite">No dataset generated yet.</p>
+    <p id="access-error" class="error-box" role="alert" hidden></p>
+    <dl class="stats" aria-live="polite">
+      <div><dt>Value</dt><dd id="access-value">–</dd></div>
+      <div><dt>Bytes touched</dt><dd id="access-touched">–</dd></div>
+      <div><dt>Full document</dt><dd id="access-total">–</dd></div>
+      <div><dt>Share read</dt><dd id="access-share">–</dd></div>
+    </dl>
+    <p class="help">
+      “Bytes touched” counts the header and dictionary, the count and
+      offset entries consulted, map keys examined while searching, and the
+      addressed value itself — the bytes this page’s reader actually read.
+    </p>
+  </section>
+
+  <footer class="site-footer">
+    <p>
+      Bolt Format v1, schema-less mode. The JavaScript codec on this page
+      (<code>web/bolt.js</code>) mirrors the binding contract and is checked
+      byte-for-byte against the Python reference vectors in
+      <code>tests/vectors.json</code>. No external resources are loaded.
+    </p>
+  </footer>
+</main>
+
+<script src="bolt.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var MAX_HEX_BYTES = 8192;
+  var els = {};
+  [
+    'loading', 'app', 'json-input', 'encode-button', 'json-error',
+    'stat-bolt', 'stat-json', 'stat-diff', 'stat-dict',
+    'roundtrip-status', 'decoded-output', 'hex-grid', 'hex-note',
+    'byte-detail', 'generate-button', 'path-input', 'access-button',
+    'dataset-status', 'access-error', 'access-value', 'access-touched',
+    'access-total', 'access-share'
+  ].forEach(function (id) { els[id] = document.getElementById(id); });
+  var legendKinds = ['header', 'dictionary', 'tag', 'length', 'payload', 'offset-table'];
+  legendKinds.forEach(function (kind) {
+    els['count-' + kind] = document.getElementById('count-' + kind);
+  });
+
+  var current = null;      // { bytes, regions, regionByByte }
+  var selectedByte = -1;
+  var datasetBytes = null;
+
+  function byteLengthOf(text) {
+    return new TextEncoder().encode(text).length;
+  }
+
+  function formatBytes(n) {
+    return n.toLocaleString('en-US') + (n === 1 ? ' byte' : ' bytes');
+  }
+
+  function hex2(b) {
+    return (b < 16 ? '0' : '') + b.toString(16).toUpperCase();
+  }
+
+  function showError(el, message) {
+    el.textContent = message;
+    el.hidden = !message;
+  }
+
+  /* ---------- encode + render ---------- */
+
+  function clearOutputs(message) {
+    current = null;
+    selectedByte = -1;
+    els['stat-bolt'].textContent = '–';
+    els['stat-json'].textContent = '–';
+    els['stat-diff'].textContent = '–';
+    els['stat-dict'].textContent = '–';
+    els['roundtrip-status'].textContent = message || '–';
+    els['decoded-output'].textContent = '';
+    els['hex-grid'].textContent = '';
+    els['hex-note'].hidden = true;
+    els['byte-detail'].textContent = 'Select a byte to see what it means.';
+    legendKinds.forEach(function (kind) {
+      els['count-' + kind].textContent = '';
+    });
+  }
+
+  function renderHex(bytes, regions) {
+    var regionByByte = new Array(bytes.length);
+    regions.forEach(function (region) {
+      for (var i = region.start; i < region.end; i++) regionByByte[i] = region;
+    });
+
+    var counts = {};
+    regions.forEach(function (region) {
+      counts[region.kind] = (counts[region.kind] || 0) +
+        (region.end - region.start);
+    });
+    legendKinds.forEach(function (kind) {
+      els['count-' + kind].textContent =
+        counts[kind] ? '(' + formatBytes(counts[kind]) + ')' : '(0 bytes)';
+    });
+
+    var shown = Math.min(bytes.length, MAX_HEX_BYTES);
+    var fragment = document.createDocumentFragment();
+    for (var rowStart = 0; rowStart < shown; rowStart += 16) {
+      var row = document.createElement('div');
+      row.className = 'hex-row';
+      var gutter = document.createElement('span');
+      gutter.className = 'hex-gutter';
+      gutter.setAttribute('aria-hidden', 'true');
+      gutter.textContent = rowStart.toString(16).toUpperCase().padStart(4, '0');
+      row.appendChild(gutter);
+      for (var i = rowStart; i < Math.min(rowStart + 16, shown); i++) {
+        var region = regionByByte[i];
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'byte kind-' + region.kind;
+        btn.textContent = hex2(bytes[i]);
+        btn.dataset.index = String(i);
+        btn.tabIndex = i === 0 ? 0 : -1;
+        btn.setAttribute('aria-label',
+          'Byte ' + i + ', hex ' + hex2(bytes[i]) + ', ' +
+          region.kind + ': ' + region.label);
+        row.appendChild(btn);
+      }
+      fragment.appendChild(row);
+    }
+    els['hex-grid'].textContent = '';
+    els['hex-grid'].appendChild(fragment);
+
+    if (bytes.length > shown) {
+      els['hex-note'].textContent =
+        'Showing the first ' + formatBytes(shown) + ' of ' +
+        formatBytes(bytes.length) + '; statistics cover the full document.';
+      els['hex-note'].hidden = false;
+    } else {
+      els['hex-note'].hidden = true;
+    }
+    return regionByByte;
+  }
+
+  function describeByte(index) {
+    if (!current || index < 0 || index >= current.bytes.length) return;
+    selectedByte = index;
+    var byte = current.bytes[index];
+    var region = current.regionByByte[index];
+    var ascii = byte >= 0x20 && byte <= 0x7e
+      ? ' · ASCII "' + String.fromCharCode(byte) + '"' : '';
+    els['byte-detail'].textContent =
+      'Byte ' + index + ' (0x' + index.toString(16).toUpperCase() + ')' +
+      ' · hex ' + hex2(byte) + ' · decimal ' + byte + ascii +
+      ' · region: ' + region.kind + ' — ' + region.label +
+      ' · region bytes ' + region.start + '–' + (region.end - 1) +
+      ' (' + formatBytes(region.end - region.start) + ')';
+    var buttons = els['hex-grid'].querySelectorAll('.byte');
+    buttons.forEach(function (btn) {
+      var isSelected = Number(btn.dataset.index) === index;
+      btn.classList.toggle('selected', isSelected);
+      btn.tabIndex = isSelected ? 0 : -1;
+    });
+  }
+
+  function encode() {
+    var text = els['json-input'].value;
+    var value;
+    try {
+      value = JSON.parse(text);
+    } catch (e) {
+      els['json-input'].setAttribute('aria-invalid', 'true');
+      showError(els['json-error'], 'Invalid JSON: ' + e.message);
+      clearOutputs('Fix the JSON to see the round-trip preview.');
+      return;
+    }
+
+    var encoded;
+    try {
+      encoded = Bolt.encodeWithRegions(value);
+    } catch (e2) {
+      els['json-input'].setAttribute('aria-invalid', 'true');
+      showError(els['json-error'], 'Could not encode: ' + e2.message);
+      clearOutputs('Encoding failed.');
+      return;
+    }
+    els['json-input'].removeAttribute('aria-invalid');
+    showError(els['json-error'], '');
+
+    var bytes = encoded.bytes;
+    var compactJson = JSON.stringify(value);
+    var jsonBytes = byteLengthOf(compactJson);
+    var diff = jsonBytes - bytes.length;
+    var pct = jsonBytes === 0 ? 0 : Math.abs(diff / jsonBytes * 100);
+
+    els['stat-bolt'].textContent = formatBytes(bytes.length);
+    els['stat-json'].textContent = formatBytes(jsonBytes);
+    els['stat-diff'].textContent = diff === 0
+      ? 'same size'
+      : formatBytes(Math.abs(diff)) + ' ' +
+        (diff > 0 ? 'smaller' : 'larger') + ' (' + pct.toFixed(1) + '%)';
+
+    var dictionaryCount = 0;
+    encoded.regions.forEach(function (region) {
+      if (region.label.indexOf('dictionary count ') === 0) {
+        dictionaryCount = Number(region.label.slice('dictionary count '.length));
+      }
+    });
+    els['stat-dict'].textContent = String(dictionaryCount);
+
+    var decoded = Bolt.decode(bytes);
+    var identical = JSON.stringify(decoded) === compactJson;
+    els['roundtrip-status'].textContent = identical
+      ? 'Round-trip check passed: decoding these bytes reproduces the input value exactly.'
+      : 'Decoded value differs in representation (for example -0 or large integers); inspect it below.';
+    els['decoded-output'].textContent = JSON.stringify(decoded, function (k, v) {
+      return typeof v === 'bigint' ? v.toString() + 'n' : v;
+    }, 2);
+
+    var regionByByte = renderHex(bytes, encoded.regions);
+    current = { bytes: bytes, regions: encoded.regions, regionByByte: regionByByte };
+    describeByte(0);
+  }
+
+  var debounce = null;
+  els['json-input'].addEventListener('input', function () {
+    clearTimeout(debounce);
+    debounce = setTimeout(encode, 150);
+  });
+  els['encode-button'].addEventListener('click', encode);
+
+  /* ---------- hex grid interaction ---------- */
+
+  function byteButtonFromEvent(event) {
+    var target = event.target;
+    if (target && target.classList && target.classList.contains('byte')) {
+      return target;
+    }
+    return null;
+  }
+
+  els['hex-grid'].addEventListener('mouseover', function (event) {
+    var btn = byteButtonFromEvent(event);
+    if (btn) describeByte(Number(btn.dataset.index));
+  });
+  els['hex-grid'].addEventListener('click', function (event) {
+    var btn = byteButtonFromEvent(event);
+    if (btn) { describeByte(Number(btn.dataset.index)); btn.focus(); }
+  });
+  els['hex-grid'].addEventListener('focusin', function (event) {
+    var btn = byteButtonFromEvent(event);
+    if (btn) describeByte(Number(btn.dataset.index));
+  });
+  els['hex-grid'].addEventListener('keydown', function (event) {
+    var btn = byteButtonFromEvent(event);
+    if (!btn || !current) return;
+    var index = Number(btn.dataset.index);
+    var shown = Math.min(current.bytes.length, MAX_HEX_BYTES);
+    var next = null;
+    if (event.key === 'ArrowRight') next = index + 1;
+    else if (event.key === 'ArrowLeft') next = index - 1;
+    else if (event.key === 'ArrowDown') next = index + 16;
+    else if (event.key === 'ArrowUp') next = index - 16;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = shown - 1;
+    if (next === null) return;
+    event.preventDefault();
+    next = Math.max(0, Math.min(shown - 1, next));
+    describeByte(next);
+    var target = els['hex-grid'].querySelector(
+      '.byte[data-index="' + next + '"]');
+    if (target) target.focus();
+  });
+
+  /* ---------- random-access demo ---------- */
+
+  function generateDataset() {
+    var first = ['Ada', 'Grace', 'Linus', 'Margaret', 'Alan', 'Edsger',
+      'Barbara', 'Donald', 'Radia', 'Ken', 'Dennis', 'Frances',
+      'Bjarne', 'Guido', 'James', 'Anders', 'Yukihiro', 'Brendan',
+      'Rasmus', 'Tim'];
+    var last = ['Lovelace', 'Hopper', 'Torvalds', 'Hamilton', 'Turing',
+      'Dijkstra', 'Liskov', 'Knuth', 'Perlman', 'Thompson', 'Ritchie',
+      'Allen', 'Stroustrup', 'Rossum', 'Gosling', 'Hejlsberg',
+      'Matsumoto', 'Eich', 'Lerdorf', 'Berners-Lee'];
+    var roles = ['admin', 'editor', 'viewer', 'guest'];
+    var users = [];
+    for (var i = 0; i < 1000; i++) {
+      users.push({
+        id: i,
+        name: first[i % first.length] + ' ' +
+          last[Math.floor(i / first.length) % last.length],
+        role: roles[i % roles.length],
+        score: ((i * 37) % 100) + 0.5,
+        active: i % 3 !== 0
+      });
+    }
+    datasetBytes = Bolt.encode({ users: users });
+    els['dataset-status'].textContent =
+      'Dataset ready: 1,000 records encoded in ' +
+      formatBytes(datasetBytes.length) + ' of Bolt ' +
+      '(compact JSON would be ' +
+      formatBytes(byteLengthOf(JSON.stringify({ users: users }))) + ').';
+  }
+
+  function runAccess() {
+    if (!datasetBytes) generateDataset();
+    var path = els['path-input'].value.trim();
+    try {
+      var result = Bolt.viewGetWithStats(datasetBytes, path);
+      showError(els['access-error'], '');
+      els['access-value'].textContent = JSON.stringify(result.value, function (k, v) {
+        return typeof v === 'bigint' ? v.toString() + 'n' : v;
+      });
+      els['access-touched'].textContent = formatBytes(result.bytesTouched);
+      els['access-total'].textContent = formatBytes(result.totalBytes);
+      els['access-share'].textContent =
+        (result.bytesTouched / result.totalBytes * 100).toFixed(2) + '% read, ' +
+        (100 - result.bytesTouched / result.totalBytes * 100).toFixed(2) +
+        '% never touched';
+    } catch (e) {
+      showError(els['access-error'],
+        'Random access failed for path "' + path + '": ' + e.message);
+      els['access-value'].textContent = '–';
+      els['access-touched'].textContent = '–';
+      els['access-total'].textContent = formatBytes(datasetBytes.length);
+      els['access-share'].textContent = '–';
+    }
+  }
+
+  els['generate-button'].addEventListener('click', function () {
+    generateDataset();
+    runAccess();
+  });
+  els['access-button'].addEventListener('click', runAccess);
+  els['path-input'].addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') { event.preventDefault(); runAccess(); }
+  });
+
+  /* ---------- init ---------- */
+
+  encode();
+  els['loading'].hidden = true;
+  els['app'].hidden = false;
+})();
+</script>
+</body>
+</html>
