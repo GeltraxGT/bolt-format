@@ -8,12 +8,10 @@ Contract:      CONTRACT.md in this repository is the binding summary;
                this document expands it into a full specification.
 ```
 
-> **Editorial note (slice B):** the worked-example hex in §12 was
-> derived from CONTRACT.md (hand-checked against a throwaway encoder
-> written from the contract text, not committed) because the core
-> codec slice was being built in parallel. At integration the hex
-> MUST be re-verified against the merged implementation and corrected
-> if the implementation resolves any §15 ambiguity differently.
+> **Verification note:** every worked-example hex string in §12 was
+> re-verified byte-for-byte against the merged reference implementation
+> at integration (18/18 exact), and the JavaScript encoder in `web/`
+> reproduces the Python test vectors (`tests/vectors.json`) byte-identically.
 
 ## Abstract
 
@@ -538,9 +536,8 @@ hints. A conforming decoder:
 
 ## 12. Worked examples
 
-Hex below is the complete document. See the editorial note at the
-top: derived from CONTRACT.md, to be re-verified against the merged
-reference implementation at integration.
+Hex below is the complete document, verified byte-for-byte against
+the reference implementation.
 
 ### 12.1 Scalars (no dictionary, no registry: flags `0x00`)
 

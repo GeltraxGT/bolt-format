@@ -1,0 +1,121 @@
+{
+  "machine": "x86_64",
+  "platform": "Linux-7.0.0-56-generic-x86_64-with-glibc2.39",
+  "python_version": "3.12.3",
+  "python_implementation": "CPython",
+  "seed": 20261212,
+  "notes": "Bolt and msgpack-min are pure-Python reference implementations; JSON uses CPython's C accelerator. Random access for JSON and msgpack-min decodes the whole document per access (neither format supports random access); Bolt uses BoltView.get(path).",
+  "datasets": {
+    "small_object": {
+      "access_path": [
+        "email"
+      ],
+      "iterations": 500,
+      "formats": {
+        "bolt": {
+          "size_bytes": 169,
+          "encode_median_s": 3.787700006796513e-05,
+          "decode_median_s": 2.7595999654295156e-05,
+          "random_access_median_s": 3.529800005708239e-05
+        },
+        "json": {
+          "size_bytes": 136,
+          "encode_median_s": 8.533000027455273e-06,
+          "decode_median_s": 3.826000011031283e-06,
+          "random_access_median_s": 3.906000074493932e-06
+        },
+        "msgpack_min": {
+          "size_bytes": 107,
+          "encode_median_s": 1.0185000064666383e-05,
+          "decode_median_s": 1.329900010205165e-05,
+          "random_access_median_s": 1.3435000028039212e-05
+        }
+      }
+    },
+    "records_1000": {
+      "access_path": [
+        999,
+        "email"
+      ],
+      "iterations": 30,
+      "formats": {
+        "bolt": {
+          "size_bytes": 108049,
+          "encode_median_s": 0.12280371550014024,
+          "decode_median_s": 0.11517235649989743,
+          "random_access_median_s": 0.0004559784997582028
+        },
+        "json": {
+          "size_bytes": 137592,
+          "encode_median_s": 0.0039687764999598585,
+          "decode_median_s": 0.002486110500058203,
+          "random_access_median_s": 0.009514346000059959
+        },
+        "msgpack_min": {
+          "size_bytes": 107399,
+          "encode_median_s": 0.0723720974999651,
+          "decode_median_s": 0.08241041850010333,
+          "random_access_median_s": 0.06312367600003199
+        }
+      }
+    },
+    "nested_config": {
+      "access_path": [
+        "services",
+        "search",
+        "health",
+        "checks",
+        2,
+        "name"
+      ],
+      "iterations": 200,
+      "formats": {
+        "bolt": {
+          "size_bytes": 2318,
+          "encode_median_s": 0.0008151365000230726,
+          "decode_median_s": 0.0008607194997694023,
+          "random_access_median_s": 0.00015912850017230085
+        },
+        "json": {
+          "size_bytes": 2871,
+          "encode_median_s": 3.86130000151752e-05,
+          "decode_median_s": 3.199799994035857e-05,
+          "random_access_median_s": 3.2197999871641514e-05
+        },
+        "msgpack_min": {
+          "size_bytes": 2159,
+          "encode_median_s": 0.00019550299998627452,
+          "decode_median_s": 0.0002908910000769538,
+          "random_access_median_s": 0.000441591500020877
+        }
+      }
+    },
+    "repeated_key_strings": {
+      "access_path": [
+        499,
+        "department_name"
+      ],
+      "iterations": 30,
+      "formats": {
+        "bolt": {
+          "size_bytes": 39321,
+          "encode_median_s": 0.014499174499860601,
+          "decode_median_s": 0.013429687000098056,
+          "random_access_median_s": 0.00022116149989415135
+        },
+        "json": {
+          "size_bytes": 119856,
+          "encode_median_s": 0.0011387909999029944,
+          "decode_median_s": 0.0007986620000792755,
+          "random_access_median_s": 0.0008012054997834639
+        },
+        "msgpack_min": {
+          "size_bytes": 105358,
+          "encode_median_s": 0.010331740500305386,
+          "decode_median_s": 0.01830642350000744,
+          "random_access_median_s": 0.006984655499991277
+        }
+      }
+    }
+  }
+}
